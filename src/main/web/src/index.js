@@ -5,6 +5,7 @@ import { syntaxHighlighting } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { livePreview } from './livePreview.js';
+import { frontmatter } from './frontmatter.js';
 import { imageResolver } from './images.js';
 import { mermaidExtension, refreshDiagramTheme, scriptLoader } from './mermaid.js';
 import { editorTheme, highlightStyle } from './theme.js';
@@ -57,7 +58,7 @@ function createMarkitEditor(options) {
         history(),
         drawSelection(),
         EditorView.lineWrapping,
-        markdown({ base: markdownLanguage, codeLanguages: languages }),
+        markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [frontmatter] }),
         syntaxHighlighting(highlightStyle),
         editorTheme,
         livePreview,

@@ -143,13 +143,14 @@ function buildDecorations(view) {
           case 'QuoteMark':
             if (!touchesLines(node.from, node.to)) hideWithSpace(node);
             break;
-          case 'FencedCode': {
+          case 'FencedCode':
+          case 'Frontmatter': {
             eachLine(node.from, node.to, (l, n, last) => {
               const first = n === doc.lineAt(node.from).number;
               out.push((first ? codeFirstLine : n === last ? codeLastLine : codeLine).range(l.from));
             });
             if (!touchesLines(node.from, node.to)) {
-              for (const m of node.getChildren('CodeMark')) hideRange(m.from, m.to);
+              for (const m of node.getChildren(name === 'Frontmatter' ? 'FrontmatterMark' : 'CodeMark')) hideRange(m.from, m.to);
               const info = node.getChild('CodeInfo');
               if (info) hideRange(info.from, info.to);
             }
