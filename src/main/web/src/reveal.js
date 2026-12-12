@@ -18,7 +18,9 @@ const editorFocused = StateField.define({
 
 /** True when the transaction changes what should be revealed beyond selection/doc changes. */
 export function revealInputsChanged(tr) {
-  return tr.effects.some((effect) => effect.is(setFrozen) || effect.is(setFocused) || effect.is(setRevealHold));
+  return tr.effects.some(
+    (effect) => effect.is(setFrozen) || effect.is(setFocused) || effect.is(setRevealHold) || effect.is(setRevealRange),
+  );
 }
 
 /**
@@ -88,7 +90,10 @@ export function revealContext(state) {
   const carets = allRanges.filter((range) => range.empty);
   const selections = allRanges.filter((range) => !range.empty);
 
-  const touches = (from, to) => focused && carets.some((range) => from <= range.to && to >= range.from);
+  const forced = state.field(revealRange, false);
+  const inForced = (from, to) => Boolean(forced) && from <= forced.to && to >= forced.from;
+
+  const touches = (from, to) => inForced(from, to) || (focused && carets.some((range) => from <= range.to && to >= range.from));
   const touchesLines = (from, to) => {
     const start = state.doc.lineAt(from).from;
     const end = state.doc.lineAt(Math.min(to, state.doc.length)).to;
@@ -98,9 +103,29 @@ export function revealContext(state) {
   return { touches, touchesLines };
 }
 
+/**
+ * A source range ({from, to}, or null) shown as markdown source as if the caret were in it, focus
+ * or not. Set while a review comment's popup is open, so a comment inside a rendered table,
+ * diagram, image or hidden syntax shows its exact text and the popup can sit right below it.
+ */
+export const setRevealRange = StateEffect.define();
+const revealRange = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    if (value && tr.docChanged) value = { from: tr.changes.mapPos(value.from, 1), to: tr.changes.mapPos(value.to, -1) };
+    for (const effect of tr.effects) if (effect.is(setRevealRange)) value = effect.value;
+    return value;
+  },
+});
+
+/** The range set with setRevealRange, or null. */
+export function revealedRange(state) {
+  return state.field(revealRange, false) || null;
+}
+
 /** True while a review popup holds the reveal state (see setRevealHold). */
 export function isRevealHeld(state) {
   return state.field(revealHold, false) === true;
 }
 
-export const reveal = [editorFocused, frozenSelection, freezeOnMouseDown, revealHold];
+export const reveal = [editorFocused, frozenSelection, freezeOnMouseDown, revealHold, revealRange];

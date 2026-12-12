@@ -44,6 +44,11 @@ function createMarkitEditor(options) {
   const onFocus = options.onFocus || (() => {});
   const onBlur = options.onBlur || (() => {});
   const channel = createHostChannel(options.postHostMessage);
+  // The page's size in CSS pixels, so the IDE can convert page positions to screen positions
+  // without assuming a scale (browser zoom, HiDPI and IDE scaling all affect it).
+  const reportViewport = () => channel.post('markit:viewport', { width: window.innerWidth, height: window.innerHeight });
+  window.addEventListener('resize', reportViewport);
+  reportViewport();
 
   const hostSync = EditorView.updateListener.of((update) => {
     if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {

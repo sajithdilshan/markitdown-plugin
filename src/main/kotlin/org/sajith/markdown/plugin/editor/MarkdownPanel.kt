@@ -60,6 +60,14 @@ class MarkdownPanel(
     private val pendingScripts = mutableListOf<String>()
     private var scriptsReady = false
 
+    /** The page's viewport size in CSS pixels, reported by the page (`markit:viewport`). */
+    private data class Viewport(val width: Int, val height: Int)
+
+    @Volatile
+    private var pageViewport: Viewport? = null
+
+    private var loggedViewport: Viewport? = null
+
     /** Handlers for page → IDE messages by type; EDT only. */
     private val pageMessageHandlers = HashMap<String, MutableList<(String) -> Unit>>()
 
@@ -68,6 +76,12 @@ class MarkdownPanel(
 
     init {
         registerQueryHandlers()
+        onPageMessage("markit:viewport", this) { json ->
+            val size = runCatching { com.google.gson.JsonParser.parseString(json).asJsonObject }.getOrNull()
+            val width = size?.get("width")?.asInt ?: 0
+            val height = size?.get("height")?.asInt ?: 0
+            pageViewport = if (width > 0 && height > 0) Viewport(width, height) else null
+        }
 
         registerBrowserHandlers()
 
@@ -178,8 +192,17 @@ class MarkdownPanel(
 
     /** Converts a page position in CSS pixels to a point on the browser component, honouring the browser zoom. */
     fun pagePointToScreen(x: Int, y: Int): RelativePoint {
+        val component = browser.component
+        val viewport = pageViewport
         val zoom = browser.zoomLevel
-        return RelativePoint(browser.component, Point(PageCoordinates.toComponent(x, zoom), PageCoordinates.toComponent(y, zoom)))
+        val px = viewport?.let { PageCoordinates.toComponent(x, component.width, it.width) } ?: PageCoordinates.toComponent(x, zoom)
+        val py = viewport?.let { PageCoordinates.toComponent(y, component.height, it.height) } ?: PageCoordinates.toComponent(y, zoom)
+        // Logged once per page size, to diagnose popup positions without flooding the log while scrolling.
+        if (viewport != loggedViewport) {
+            loggedViewport = viewport
+            LOG.info("[Markit] Page → component scale: component ${component.width}x${component.height}, page viewport $viewport, zoom $zoom")
+        }
+        return RelativePoint(component, Point(px, py))
     }
 
     private fun registerBrowserHandlers() {

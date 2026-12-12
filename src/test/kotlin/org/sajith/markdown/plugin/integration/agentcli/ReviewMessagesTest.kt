@@ -67,6 +67,8 @@ class ReviewMessagesTest {
     fun `follow and hold payloads`() {
         assertEquals("""{"offset":42}""", ReviewMessages.followJson(42))
         assertEquals("""{"offset":null}""", ReviewMessages.followJson(null))
+        assertEquals("""{"offset":42,"id":"c1"}""", ReviewMessages.followJson(42, "c1"))
+        assertEquals("""{"offset":null}""", ReviewMessages.followJson(null, "c1"))
         assertEquals("""{"hold":true}""", ReviewMessages.holdJson(true))
         assertEquals("""{"hold":false}""", ReviewMessages.holdJson(false))
     }

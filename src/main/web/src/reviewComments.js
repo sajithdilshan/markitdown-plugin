@@ -1,7 +1,7 @@
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
-import { isRevealHeld, setRevealHold } from './reveal.js';
+import { isRevealHeld, setRevealHold, setRevealRange } from './reveal.js';
 
 /**
  * Agent CLI review comments in the page (Agent CLI docs/review_comments_markit_plan.md §5.4).
@@ -50,6 +50,16 @@ export function commentsOverlapping(state, from, to) {
 
 // Blocks whose rendering replaces their source; a comment box inside one would be hidden with it.
 const blockNodes = new Set(['Table', 'FencedCode', 'Frontmatter']);
+
+/**
+ * Where a popup for text ending at `offset` belongs, as {left, top, bottom} in viewport pixels, or
+ * null when that text isn't rendered (scrolled far away). Followed comments are revealed as source
+ * (setRevealRange), so this is the text position even inside tables, diagrams and code blocks.
+ */
+function anchorCoords(view, offset) {
+  const pos = Math.min(offset, view.state.doc.length);
+  return view.coordsAtPos(pos, -1) || view.coordsAtPos(pos, 1);
+}
 
 /**
  * Where a comment's box goes: the end of the comment's last line, or the end of the enclosing
@@ -121,14 +131,26 @@ export function buildReviewDecorations(state, comments, onOpen) {
   return Decoration.set(out, true);
 }
 
-const SELECTION_DEBOUNCE_MS = 100;
 
 /**
  * The review comments extension, talking to the IDE through [channel] (hostChannel.js).
  * Inactive until the IDE sends `review:enabled` (Agent CLI installed and the file commentable).
  */
 export function reviewCommentsExtension(channel) {
-  const open = (id, x, y) => channel.post('review:open', { id, x: Math.round(x), y: Math.round(y) });
+  let activeView = null;
+  /**
+   * Asks the IDE to open the edit popup. It is placed below the end of the comment's text (like in
+   * the code editor, and where review:anchor keeps it while scrolling), falling back to the click.
+   */
+  const open = (id, clickX, clickY) => {
+    const comment = activeView && activeView.state.field(reviewComments).find((c) => c.id === id);
+    // Show the commented text as source first, so the popup is placed below the text itself.
+    if (comment) activeView.dispatch({ effects: setRevealRange.of({ from: comment.from, to: comment.to }) });
+    const coords = comment && anchorCoords(activeView, comment.to);
+    const x = coords ? coords.left : clickX;
+    const y = coords ? coords.bottom : clickY;
+    channel.post('review:open', { id, x: Math.round(x), y: Math.round(y) });
+  };
 
   const decorations = StateField.define({
     create: () => Decoration.none,
@@ -143,15 +165,19 @@ export function reviewCommentsExtension(channel) {
     class {
       constructor(view) {
         this.view = view;
-        this.timer = null;
+        activeView = view;
+        this.selectionFrame = 0;
         channel.on('review:enabled', () => view.dispatch({ effects: setReviewEnabled.of(true) }));
         channel.on('review:comments', (comments) => view.dispatch({ effects: setReviewComments.of(comments) }));
         channel.on('review:hold', ({ hold }) => view.dispatch({ effects: setRevealHold.of(Boolean(hold)) }));
         // While an IDE popup is open, report where its text is so the popup can follow it.
         this.anchor = null;
         this.anchorFrame = 0;
-        channel.on('review:follow', ({ offset }) => {
+        // `id` is set for edit popups: that comment's text is revealed as source while it is followed.
+        channel.on('review:follow', ({ offset, id }) => {
           this.anchor = typeof offset === 'number' ? Math.min(offset, view.state.doc.length) : null;
+          this.anchorId = typeof id === 'string' ? id : null;
+          this.revealFollowed();
           this.scheduleAnchor();
         });
         this.onScroll = () => this.scheduleAnchor();
@@ -179,19 +205,30 @@ export function reviewCommentsExtension(channel) {
         if (update.selectionSet || update.docChanged || update.geometryChanged) this.scheduleSelection();
       }
 
+      /** Reports the selection once per frame, so the IDE never acts on a stale one (e.g. a fast shortcut). */
       scheduleSelection() {
-        clearTimeout(this.timer);
-        this.timer = setTimeout(() => this.reportSelection(), SELECTION_DEBOUNCE_MS);
+        if (this.selectionFrame) return;
+        this.selectionFrame = requestAnimationFrame(() => this.reportSelection());
       }
 
       /** Sends the selection now (also right before a context menu, so the IDE never sees a stale one). */
       reportSelection() {
-        clearTimeout(this.timer);
+        cancelAnimationFrame(this.selectionFrame);
+        this.selectionFrame = 0;
         const { from, to } = this.view.state.selection.main;
         const coords = this.view.coordsAtPos(to, -1) || this.view.coordsAtPos(to, 1);
         const x = coords ? coords.left : 0;
         const y = coords ? coords.bottom : 0;
         channel.post('review:selection', { from, to, x: Math.round(x), y: Math.round(y) });
+      }
+
+      /**
+       * While an edit popup is open its comment's text is shown as source, whatever it is in (table,
+       * diagram, image, code block, hidden syntax), so the popup sits right below that text.
+       */
+      revealFollowed() {
+        const comment = this.anchorId && this.view.state.field(reviewComments).find((c) => c.id === this.anchorId);
+        this.view.dispatch({ effects: setRevealRange.of(comment ? { from: comment.from, to: comment.to } : null) });
       }
 
       releaseHold() {
@@ -204,7 +241,7 @@ export function reviewCommentsExtension(channel) {
         this.anchorFrame = requestAnimationFrame(() => {
           this.anchorFrame = 0;
           if (this.anchor === null) return;
-          const coords = this.view.coordsAtPos(this.anchor, -1) || this.view.coordsAtPos(this.anchor, 1);
+          const coords = anchorCoords(this.view, this.anchor);
           const box = this.view.scrollDOM.getBoundingClientRect();
           // coordsAtPos is null for text outside the rendered viewport: that counts as out of view.
           const visible = Boolean(coords) && coords.bottom > box.top && coords.top < box.bottom;
@@ -217,7 +254,7 @@ export function reviewCommentsExtension(channel) {
       destroy() {
         cancelAnimationFrame(this.anchorFrame);
         this.view.scrollDOM.removeEventListener('scroll', this.onScroll);
-        clearTimeout(this.timer);
+        cancelAnimationFrame(this.selectionFrame);
         this.view.dom.removeEventListener('mousedown', this.onMouseDown, true);
       }
     },

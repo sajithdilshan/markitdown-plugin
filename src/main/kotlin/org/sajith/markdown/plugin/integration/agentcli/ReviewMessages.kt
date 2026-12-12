@@ -44,8 +44,16 @@ object ReviewMessages {
         Anchor(o.int("x") ?: 0, o.int("y") ?: 0, visible)
     }
 
-    /** `review:follow` payload: follow the text ending at [offset], or stop following when null. */
-    fun followJson(offset: Int?): String = if (offset == null) """{"offset":null}""" else """{"offset":$offset}"""
+    /**
+     * `review:follow` payload: follow the text ending at [offset], or stop following when null.
+     * [commentId] is set for edit popups, so the page can follow a comment inside a rendered table by its cell.
+     */
+    fun followJson(offset: Int?, commentId: String? = null): String =
+        when {
+            offset == null -> """{"offset":null}"""
+            commentId == null -> """{"offset":$offset}"""
+            else -> gson.toJson(mapOf("offset" to offset, "id" to commentId))
+        }
 
     /** `review:hold` payload. */
     fun holdJson(hold: Boolean): String = """{"hold":$hold}"""
