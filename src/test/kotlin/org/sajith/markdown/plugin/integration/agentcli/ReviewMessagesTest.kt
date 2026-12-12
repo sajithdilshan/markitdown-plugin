@@ -3,6 +3,7 @@ package org.sajith.markdown.plugin.integration.agentcli
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.sajith.markdown.plugin.integration.agentcli.ReviewMessages.Anchor
 import org.sajith.markdown.plugin.integration.agentcli.ReviewMessages.Open
 import org.sajith.markdown.plugin.integration.agentcli.ReviewMessages.PageComment
 import org.sajith.markdown.plugin.integration.agentcli.ReviewMessages.Point
@@ -52,5 +53,21 @@ class ReviewMessagesTest {
         assertNull(ReviewMessages.parseSelection("not json"))
         assertNull(ReviewMessages.parseOpen("[]"))
         assertNull(ReviewMessages.parsePoint("42"))
+    }
+
+    @Test
+    fun `an anchor report needs to say whether the text is visible`() {
+        assertEquals(Anchor(120, 341, true), ReviewMessages.parseAnchor("""{"x":120,"y":340.6,"visible":true}"""))
+        assertEquals(Anchor(0, 0, false), ReviewMessages.parseAnchor("""{"x":0,"y":0,"visible":false}"""))
+        assertNull(ReviewMessages.parseAnchor("""{"x":1,"y":2}"""))
+        assertNull(ReviewMessages.parseAnchor("""{"x":1,"y":2,"visible":"yes"}"""))
+    }
+
+    @Test
+    fun `follow and hold payloads`() {
+        assertEquals("""{"offset":42}""", ReviewMessages.followJson(42))
+        assertEquals("""{"offset":null}""", ReviewMessages.followJson(null))
+        assertEquals("""{"hold":true}""", ReviewMessages.holdJson(true))
+        assertEquals("""{"hold":false}""", ReviewMessages.holdJson(false))
     }
 }

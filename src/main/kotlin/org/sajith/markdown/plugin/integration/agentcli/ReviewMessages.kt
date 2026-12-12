@@ -22,6 +22,9 @@ object ReviewMessages {
     /** A page position, e.g. of a right-click (`review:contextmenu`). */
     data class Point(val x: Int, val y: Int)
 
+    /** Where the text an open popup belongs to is drawn now (`review:anchor`); [visible] is false once it scrolled out of view. */
+    data class Anchor(val x: Int, val y: Int, val visible: Boolean)
+
     private val gson = Gson()
 
     fun commentsJson(comments: List<PageComment>): String = gson.toJson(comments)
@@ -35,6 +38,17 @@ object ReviewMessages {
         val id = o.string("id")?.takeIf { it.isNotEmpty() } ?: return@parse null
         Open(id, o.int("x") ?: 0, o.int("y") ?: 0)
     }
+
+    fun parseAnchor(json: String): Anchor? = parse(json) { o ->
+        val visible = o.get("visible")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: return@parse null
+        Anchor(o.int("x") ?: 0, o.int("y") ?: 0, visible)
+    }
+
+    /** `review:follow` payload: follow the text ending at [offset], or stop following when null. */
+    fun followJson(offset: Int?): String = if (offset == null) """{"offset":null}""" else """{"offset":$offset}"""
+
+    /** `review:hold` payload. */
+    fun holdJson(hold: Boolean): String = """{"hold":$hold}"""
 
     fun parsePoint(json: String): Point? = parse(json) { o -> Point(o.int("x") ?: return@parse null, o.int("y") ?: return@parse null) }
 

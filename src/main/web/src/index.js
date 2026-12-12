@@ -13,6 +13,7 @@ import { findReplace } from './findReplace.js';
 import { formattingKeymap } from './formatting.js';
 import { trackHostCursor } from './hostCursor.js';
 import { createHostChannel } from './hostChannel.js';
+import { reviewCommentsExtension } from './reviewComments.js';
 
 /** Marks transactions that originate from the IDE so they are not echoed back to it. */
 const fromHost = Annotation.define();
@@ -72,6 +73,7 @@ function createMarkitEditor(options) {
         formattingKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         hostSync,
+        reviewCommentsExtension(channel),
       ],
     }),
   });

@@ -6,6 +6,7 @@ import { livePreviewTheme } from './livePreviewTheme.js';
 import { ImageWidget } from './images.js';
 import { tables } from './tables.js';
 import { selectionMark } from './selectionMark.js';
+import { commentsOverlapping, reviewCommentsChanged } from './reviewComments.js';
 
 const hide = Decoration.replace({});
 const line = (cls) => Decoration.line({ class: cls });
@@ -99,7 +100,9 @@ function buildDecorations(view) {
             const url = node.getChild('URL');
             const [open, close] = node.getChildren('LinkMark');
             if (!url || !close) break;
-            const widget = new ImageWidget(doc.sliceString(url.from, url.to), doc.sliceString(open.to, close.from));
+            const editing = touches(node.from, node.to);
+            const ids = editing ? '' : commentsOverlapping(state, node.from, node.to).map((c) => c.id).join(' ');
+            const widget = new ImageWidget(doc.sliceString(url.from, url.to), doc.sliceString(open.to, close.from), ids);
             // While editing the source, keep the preview visible right after it.
             out.push(
               touches(node.from, node.to)
@@ -180,7 +183,8 @@ const livePreviewPlugin = ViewPlugin.fromClass(
         update.viewportChanged ||
         update.focusChanged ||
         syntaxTree(update.state) !== syntaxTree(update.startState) ||
-        update.transactions.some(revealInputsChanged)
+        update.transactions.some(revealInputsChanged) ||
+        update.transactions.some(reviewCommentsChanged)
       ) {
         this.decorations = buildDecorations(update.view);
       }

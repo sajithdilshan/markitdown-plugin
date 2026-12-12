@@ -25,19 +25,21 @@ function resolveImage(view, src) {
 
 /** Rendered `![alt](src)`; clicking it moves the caret into the source. */
 export class ImageWidget extends WidgetType {
-  constructor(src, alt) {
+  constructor(src, alt, commentIds = '') {
     super();
     this.src = src;
     this.alt = alt;
+    this.commentIds = commentIds; // space-separated ids of review comments on the image syntax
   }
 
   eq(other) {
-    return other.src === this.src && other.alt === this.alt;
+    return other.src === this.src && other.alt === this.alt && other.commentIds === this.commentIds;
   }
 
   toDOM(view) {
     const wrap = document.createElement('span');
-    wrap.className = 'lm-image';
+    wrap.className = this.commentIds ? 'lm-image lm-commented' : 'lm-image';
+    if (this.commentIds) wrap.dataset.reviewIds = this.commentIds;
     const img = document.createElement('img');
     img.alt = this.alt;
     img.addEventListener('load', () => view.requestMeasure());

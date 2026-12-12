@@ -18,8 +18,22 @@ const editorFocused = StateField.define({
 
 /** True when the transaction changes what should be revealed beyond selection/doc changes. */
 export function revealInputsChanged(tr) {
-  return tr.effects.some((effect) => effect.is(setFrozen) || effect.is(setFocused));
+  return tr.effects.some((effect) => effect.is(setFrozen) || effect.is(setFocused) || effect.is(setRevealHold));
 }
+
+/**
+ * While a review comment popup is open, focus is in the IDE popup rather than the page. Holding the
+ * reveal state keeps revealing as if the editor were focused, so the layout doesn't shift under the
+ * popup. Set by reviewComments.js (`review:hold`); cleared when the editor regains focus.
+ */
+export const setRevealHold = StateEffect.define();
+const revealHold = StateField.define({
+  create: () => false,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setRevealHold)) value = effect.value;
+    return value;
+  },
+});
 
 /**
  * Selection + focus captured on mousedown. While set, reveal decisions use it instead of the live
@@ -69,7 +83,7 @@ const freezeOnMouseDown = ViewPlugin.fromClass(
  */
 export function revealContext(state) {
   const frozen = state.field(frozenSelection, false);
-  const focused = frozen ? frozen.focused : state.field(editorFocused, false);
+  const focused = state.field(revealHold, false) || (frozen ? frozen.focused : state.field(editorFocused, false));
   const allRanges = (frozen ? frozen.selection : state.selection).ranges;
   const carets = allRanges.filter((range) => range.empty);
   const selections = allRanges.filter((range) => !range.empty);
@@ -84,4 +98,9 @@ export function revealContext(state) {
   return { touches, touchesLines };
 }
 
-export const reveal = [editorFocused, frozenSelection, freezeOnMouseDown];
+/** True while a review popup holds the reveal state (see setRevealHold). */
+export function isRevealHeld(state) {
+  return state.field(revealHold, false) === true;
+}
+
+export const reveal = [editorFocused, frozenSelection, freezeOnMouseDown, revealHold];

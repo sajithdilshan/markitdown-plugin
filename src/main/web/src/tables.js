@@ -3,6 +3,7 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { revealContext, revealInputsChanged } from './reveal.js';
+import { commentsOverlapping, reviewCommentsChanged } from './reviewComments.js';
 
 const sourceLine = Decoration.line({ class: 'lm-table-src' });
 const containers = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem']);
@@ -72,18 +73,25 @@ function appendInline(parent, text, node) {
 }
 
 class TableWidget extends WidgetType {
-  constructor(source) {
+  /** `comments`: review comments overlapping the table ({id, from, to}, offsets relative to the table start). */
+  constructor(source, comments = []) {
     super();
     this.source = source;
+    this.comments = comments;
   }
 
   eq(other) {
-    return other.source === this.source;
+    return other.source === this.source && JSON.stringify(other.comments) === JSON.stringify(this.comments);
   }
 
   toDOM(view) {
     const { header, align, rows } = parseTable(this.source);
-    const wrap = document.createElement('div');
+    // The outer, unclipped block carries the review outline and margin marker
+    // (the scrolling wrapper would clip a marker drawn outside it).
+    const block = document.createElement('div');
+    block.className = this.comments.length ? 'lm-table-block lm-commented' : 'lm-table-block';
+    if (this.comments.length) block.dataset.reviewIds = this.comments.map((c) => c.id).join(' ');
+    const wrap = block.appendChild(document.createElement('div'));
     wrap.className = 'lm-table-wrap';
     const table = wrap.appendChild(document.createElement('table'));
     table.className = 'lm-table';
@@ -99,6 +107,8 @@ class TableWidget extends WidgetType {
         appendInline(element, cell.text, markdownLanguage.parser.parse(cell.text).topNode);
         // Clicking a cell puts the caret at the end of that cell's source text.
         element.dataset.offset = String(cell.from + cell.text.length);
+        const cellEnd = cell.from + cell.text.length;
+        if (this.comments.some((c) => c.from < cellEnd && c.to > cell.from)) element.classList.add('lm-review-cell');
       }
     };
     addRow(table.appendChild(document.createElement('thead')), header, 'th');
@@ -109,10 +119,10 @@ class TableWidget extends WidgetType {
       event.preventDefault();
       const cell = event.target.closest('[data-offset]');
       const offset = cell ? Number(cell.dataset.offset) : 0;
-      view.dispatch({ selection: { anchor: view.posAtDOM(wrap) + offset } });
+      view.dispatch({ selection: { anchor: view.posAtDOM(block) + offset } });
       view.focus();
     });
-    return wrap;
+    return block;
   }
 }
 
@@ -132,7 +142,8 @@ function buildTables(state) {
       if (touchesLines(ref.from, ref.to)) {
         for (let n = first.number; n <= last.number; n++) out.push(sourceLine.range(doc.line(n).from));
       } else {
-        const widget = new TableWidget(doc.sliceString(first.from, last.to));
+        const comments = commentsOverlapping(state, first.from, last.to).map((c) => ({ id: c.id, from: c.from - first.from, to: c.to - first.from }));
+        const widget = new TableWidget(doc.sliceString(first.from, last.to), comments);
         out.push(Decoration.replace({ widget, block: true }).range(first.from, last.to));
       }
       return false;
@@ -145,7 +156,7 @@ export const tables = StateField.define({
   create: buildTables,
   update(decorations, tr) {
     const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
-    return tr.docChanged || tr.selection || treeChanged || revealInputsChanged(tr) ? buildTables(tr.state) : decorations;
+    return tr.docChanged || tr.selection || treeChanged || revealInputsChanged(tr) || reviewCommentsChanged(tr) ? buildTables(tr.state) : decorations;
   },
   provide: (field) => EditorView.decorations.from(field),
 });

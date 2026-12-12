@@ -2,6 +2,7 @@ import { Facet, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { revealContext, revealInputsChanged } from './reveal.js';
+import { commentsOverlapping, reviewCommentsChanged } from './reviewComments.js';
 import { createZoomButton } from './diagramViewer.js';
 
 /** Loads a named on-demand script's source (Promise<string>); supplied by the host. */
@@ -78,19 +79,21 @@ function renderDiagram(view, source, theme) {
 }
 
 class MermaidWidget extends WidgetType {
-  constructor(source, theme) {
+  constructor(source, theme, commentIds = '') {
     super();
     this.source = source;
     this.theme = theme;
+    this.commentIds = commentIds; // space-separated ids of review comments on the diagram source
   }
 
   eq(other) {
-    return other.source === this.source && other.theme === this.theme;
+    return other.source === this.source && other.theme === this.theme && other.commentIds === this.commentIds;
   }
 
   toDOM(view) {
     const block = document.createElement('div');
-    block.className = 'lm-mermaid-block';
+    block.className = this.commentIds ? 'lm-mermaid-block lm-commented' : 'lm-mermaid-block';
+    if (this.commentIds) block.dataset.reviewIds = this.commentIds;
     const wrap = block.appendChild(document.createElement('div'));
     wrap.className = 'lm-mermaid';
     wrap.textContent = 'Rendering diagram…';
@@ -135,7 +138,10 @@ function buildDiagrams(state) {
       const closed = marks.length > 1 && last.number > first.number;
       const source = doc.sliceString(Math.min(first.to + 1, doc.length), closed ? last.from : node.to).trim();
       if (!source) return false;
-      const widget = new MermaidWidget(source, theme);
+      const revealed = touchesLines(node.from, node.to);
+      // Revealed, the source text carries the highlight itself; rendered, the diagram is outlined.
+      const ids = revealed ? '' : commentsOverlapping(state, first.from, last.to).map((c) => c.id).join(' ');
+      const widget = new MermaidWidget(source, theme, ids);
       out.push(
         touchesLines(node.from, node.to)
           ? Decoration.widget({ widget, block: true, side: 1 }).range(last.to)
@@ -155,6 +161,7 @@ const mermaidDiagrams = StateField.define({
       tr.selection ||
       syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
       revealInputsChanged(tr) ||
+      reviewCommentsChanged(tr) ||
       tr.effects.some((e) => e.is(refreshDiagramTheme));
     return changed ? buildDiagrams(tr.state) : decorations;
   },
