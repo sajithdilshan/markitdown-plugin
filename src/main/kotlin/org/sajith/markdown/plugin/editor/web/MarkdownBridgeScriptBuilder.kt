@@ -14,6 +14,7 @@ object MarkdownBridgeScriptBuilder {
         imageQueryInjection: String,
         scriptQueryInjection: String,
         cursorQueryInjection: String,
+        hostMessageQueryInjection: String,
     ): String {
         return """
             (function() {
@@ -47,6 +48,10 @@ object MarkdownBridgeScriptBuilder {
                     },
                     onCursor: function(cursor) {
                         $cursorQueryInjection
+                    },
+                    // Generic page -> IDE channel; message is JSON text {type, payload}.
+                    postHostMessage: function(message) {
+                        $hostMessageQueryInjection
                     }
                 });
 

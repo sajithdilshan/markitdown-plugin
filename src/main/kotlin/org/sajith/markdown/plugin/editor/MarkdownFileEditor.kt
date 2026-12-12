@@ -6,35 +6,42 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.fileEditor.FileEditor
+import com.intellij.openapi.fileEditor.NavigatableFileEditor
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.fileEditor.FileEditorLocation
 import com.intellij.openapi.fileEditor.FileEditorState
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.pom.Navigatable
 import com.intellij.ui.JBColor
 import com.intellij.util.Alarm
 import org.sajith.markdown.plugin.editor.listeners.MarkdownDocumentChangeListener
+import org.sajith.markdown.plugin.editor.sync.TextChange
 import org.sajith.markdown.plugin.editor.listeners.MarkdownThemeChangeListener
 import org.sajith.markdown.plugin.editor.theme.MarkdownThemeCssBuilder
+import org.sajith.markdown.plugin.extension.MarkitEditorExtension
 import java.beans.PropertyChangeListener
 import javax.swing.JComponent
 import javax.swing.JLabel
-import javax.swing.JPanel
 import java.awt.BorderLayout
 
 /**
  * IntelliJ FileEditor implementation that keeps a document and browser editor in sync.
+ *
+ * Other plugins add features through [MarkitEditorExtension]s, which are attached to every editor
+ * with a [MarkitEditorHandleImpl]. Implements [NavigatableFileEditor] so IDE navigation (e.g. Go to
+ * Comment, Go to Line) lands in the rendered view when it is the selected tab.
  */
 class MarkdownFileEditor(
     private val project: Project,
     private val file: VirtualFile,
-) : UserDataHolderBase(), FileEditor {
+) : UserDataHolderBase(), NavigatableFileEditor {
 
     private val document: Document = FileDocumentManager.getInstance().getDocument(file)
         ?: throw IllegalStateException("Cannot get document for ${file.path}")
 
-    private val wrapper = JPanel(BorderLayout())
+    private val wrapper = MarkitEditorComponent()
     private var panel: MarkdownPanel? = null
 
     @Volatile
@@ -56,10 +63,29 @@ class MarkdownFileEditor(
     private val themeBusConnection = ApplicationManager.getApplication().messageBus.connect(this)
     private val writeAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
 
+    /** Latest page text not yet written to the Document; set on the CEF thread, written on the EDT. */
+    @Volatile
+    private var pendingPageMarkdown: String? = null
+
     init {
         LOG.warn("[Markit] Creating MarkdownFileEditor for ${file.path} (${document.textLength} chars)")
         createAndAttachPanel()
         registerListeners()
+        panel?.let(::attachExtensions)
+    }
+
+    private fun attachExtensions(panel: MarkdownPanel) {
+        val handle = MarkitEditorHandleImpl(
+            project = project,
+            file = file,
+            document = document,
+            component = wrapper,
+            panel = panel,
+            flushPageToDocument = ::flushPendingEdits,
+            flushDocumentToPage = ::flushDocumentToPanel,
+        )
+        // A failing extension is logged and skipped; the editor keeps working.
+        MarkitEditorExtension.EP_NAME.forEachExtensionSafe { it.attach(handle, this) }
     }
 
     private fun createAndAttachPanel() {
@@ -116,20 +142,57 @@ class MarkdownFileEditor(
         }
     }
 
+    /** Sends the Document to the page now if a sync is pending, so the page shows the Document's text. */
+    private fun flushDocumentToPanel() {
+        if (syncAlarm.isEmpty) return
+        syncAlarm.cancelAllRequests()
+        syncDocumentToPanel()
+    }
+
     private fun onEditorContentChanged(markdown: String) {
         if (isUpdatingFromDocument) return
+        pendingPageMarkdown = markdown
         writeAlarm.cancelAllRequests()
-        writeAlarm.addRequest({
-            // Prevent document listener updates from bouncing back into another JS update.
-            isUpdatingFromJs = true
-            try {
-                WriteCommandAction.runWriteCommandAction(project) {
-                    document.setText(markdown)
-                }
-            } finally {
-                isUpdatingFromJs = false
+        writeAlarm.addRequest(::writePageMarkdown, SYNC_DELAY_MS)
+    }
+
+    /** Writes pending page edits to the Document now instead of after the debounce. EDT only. */
+    private fun flushPendingEdits() {
+        if (pendingPageMarkdown == null) return
+        writeAlarm.cancelAllRequests()
+        writePageMarkdown()
+    }
+
+    /**
+     * Applies the latest page text to the Document as one minimal replacement ([TextChange]), not
+     * `setText`, so the code editor's caret, folding and range markers on unchanged text survive.
+     */
+    private fun writePageMarkdown() {
+        val markdown = pendingPageMarkdown ?: return
+        pendingPageMarkdown = null
+        val change = TextChange.between(document.immutableCharSequence, markdown) ?: return
+        // Prevent document listener updates from bouncing back into another JS update.
+        isUpdatingFromJs = true
+        try {
+            WriteCommandAction.runWriteCommandAction(project) {
+                document.replaceString(change.start, change.oldEnd, change.inserted)
             }
-        }, SYNC_DELAY_MS)
+        } finally {
+            isUpdatingFromJs = false
+        }
+    }
+
+    override fun canNavigateTo(navigatable: Navigatable): Boolean =
+        panel != null && navigatable is OpenFileDescriptor && navigatable.file == file
+
+    /** Moves the page's caret to the descriptor's offset (or line and column) and scrolls it into view. */
+    override fun navigateTo(navigatable: Navigatable) {
+        val descriptor = navigatable as? OpenFileDescriptor ?: return
+        val target = panel ?: return
+        flushPendingEdits()
+        val offset = NavigationOffset.of(document.immutableCharSequence, descriptor.offset, descriptor.line, descriptor.column) ?: return
+        flushDocumentToPanel()
+        target.revealOffset(offset)
     }
 
     /** Root Swing component shown by IntelliJ for this file editor. */

@@ -12,6 +12,7 @@ import { editorTheme, highlightStyle } from './theme.js';
 import { findReplace } from './findReplace.js';
 import { formattingKeymap } from './formatting.js';
 import { trackHostCursor } from './hostCursor.js';
+import { createHostChannel } from './hostChannel.js';
 
 /** Marks transactions that originate from the IDE so they are not echoed back to it. */
 const fromHost = Annotation.define();
@@ -34,12 +35,14 @@ function minimalChange(oldText, newText) {
 /**
  * Creates the CodeMirror markdown editor and returns the API used by the Kotlin bridge.
  * Options: { parent, initialValue, onChange(md), onFocus(), onBlur(), resolveImage(src) -> Promise<url>,
- *   loadScript(name) -> Promise<source>, onCursor('text' | 'pointer' | 'default') }.
+ *   loadScript(name) -> Promise<source>, onCursor('text' | 'pointer' | 'default'),
+ *   postHostMessage(json) for the generic channel (see hostChannel.js) }.
  */
 function createMarkitEditor(options) {
   const onChange = options.onChange || (() => {});
   const onFocus = options.onFocus || (() => {});
   const onBlur = options.onBlur || (() => {});
+  const channel = createHostChannel(options.postHostMessage);
 
   const hostSync = EditorView.updateListener.of((update) => {
     if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
@@ -84,6 +87,14 @@ function createMarkitEditor(options) {
       if (change) view.dispatch({ changes: change, annotations: fromHost.of(true) });
     },
     focus: () => view.focus(),
+    /** IDE -> page message on the generic channel; `json` is the payload as JSON text. */
+    onHostMessage: (type, json) => channel.receive(type, json),
+    /** IDE navigation (e.g. Go to Comment): caret to `offset`, scrolled to the middle of the view. */
+    revealOffset: (offset) => {
+      const pos = Math.max(0, Math.min(offset, view.state.doc.length));
+      view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
+      view.focus();
+    },
     /** Re-renders theme-dependent widgets (diagrams) after the IDE theme CSS changed. */
     refreshTheme: () => view.dispatch({ effects: refreshDiagramTheme.of(null) }),
   };

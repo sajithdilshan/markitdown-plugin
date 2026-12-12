@@ -1,8 +1,10 @@
 package org.sajith.markdown.plugin.editor
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.util.Disposer
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.ui.jcef.JBCefBrowserBase
 import com.intellij.ui.jcef.JBCefJSQuery
@@ -10,7 +12,10 @@ import org.sajith.markdown.plugin.editor.handlers.MarkdownConsoleDisplayHandler
 import org.sajith.markdown.plugin.editor.handlers.MarkdownEditorLoadHandler
 import org.sajith.markdown.plugin.editor.panel.MarkdownPanelDependencies
 import org.sajith.markdown.plugin.editor.web.MarkdownImageResolver
+import org.sajith.markdown.plugin.editor.web.PageCoordinates
+import org.sajith.markdown.plugin.editor.web.PageMessage
 import java.awt.Cursor
+import java.awt.Point
 import java.nio.file.Path
 import javax.swing.JComponent
 import javax.swing.SwingUtilities
@@ -41,11 +46,22 @@ class MarkdownPanel(
     private val imageQuery = createQuery()
     private val scriptQuery = createQuery()
     private val cursorQuery = createQuery()
+    private val hostMessageQuery = createQuery()
     private val imageResolver = MarkdownImageResolver(baseDirectory)
 
     @Volatile
     private var isEditorReady = false
+
+    @Volatile
+    private var isDisposed = false
     private var pendingMarkdown: String? = null
+
+    /** Scripts (page messages, navigation) waiting for the editor to be ready; guarded by itself. */
+    private val pendingScripts = mutableListOf<String>()
+    private var scriptsReady = false
+
+    /** Handlers for page → IDE messages by type; EDT only. */
+    private val pageMessageHandlers = HashMap<String, MutableList<(String) -> Unit>>()
 
     /** Swing component exposed to the file editor wrapper. */
     val component: JComponent get() = browser.component
@@ -105,6 +121,19 @@ class MarkdownPanel(
             SwingUtilities.invokeLater { browser.cefBrowser.uiComponent?.cursor = Cursor.getPredefinedCursor(type) }
             JBCefJSQuery.Response(EMPTY_QUERY_RESPONSE)
         }
+
+        hostMessageQuery.addHandler { raw ->
+            val message = PageMessage.parse(raw)
+            if (message == null) {
+                LOG.warn("[Markit] Ignoring malformed page message")
+            } else {
+                ApplicationManager.getApplication().invokeLater(
+                    { pageMessageHandlers[message.type]?.toList()?.forEach { it(message.payload) } },
+                    { isDisposed },
+                )
+            }
+            JBCefJSQuery.Response(EMPTY_QUERY_RESPONSE)
+        }
     }
 
     private fun onEditorReady() {
@@ -115,6 +144,42 @@ class MarkdownPanel(
             pendingMarkdown = null
             setEditorMarkdown(pending)
         }
+        val queued = synchronized(pendingScripts) {
+            scriptsReady = true
+            pendingScripts.toList().also { pendingScripts.clear() }
+        }
+        queued.forEach(::executeJs)
+    }
+
+    /** Runs [js] in the page now if the editor is ready, else as soon as it is (in order). */
+    private fun runWhenReady(js: String) {
+        val runNow = synchronized(pendingScripts) {
+            if (!scriptsReady) pendingScripts += js
+            scriptsReady
+        }
+        if (runNow) executeJs(js)
+    }
+
+    /** Sends a message to the page's `onHostMessage(type, json)`. */
+    fun postToPage(type: String, json: String) {
+        runWhenReady("window.markitEditor.onHostMessage(${escapeForJs(type)}, ${escapeForJs(json)})")
+    }
+
+    /** Calls [handler] (EDT) with the payload of every page message of [type] until [disposable] is disposed. EDT only. */
+    fun onPageMessage(type: String, disposable: Disposable, handler: (String) -> Unit) {
+        pageMessageHandlers.getOrPut(type) { mutableListOf() } += handler
+        Disposer.register(disposable) { pageMessageHandlers[type]?.remove(handler) }
+    }
+
+    /** Places the caret at [offset] and scrolls it into view. */
+    fun revealOffset(offset: Int) {
+        runWhenReady("window.markitEditor.revealOffset($offset)")
+    }
+
+    /** Converts a page position in CSS pixels to a point on the browser component, honouring the browser zoom. */
+    fun pagePointToScreen(x: Int, y: Int): RelativePoint {
+        val zoom = browser.zoomLevel
+        return RelativePoint(browser.component, Point(PageCoordinates.toComponent(x, zoom), PageCoordinates.toComponent(y, zoom)))
     }
 
     private fun registerBrowserHandlers() {
@@ -169,6 +234,7 @@ class MarkdownPanel(
                 "function(code, message) { reject(new Error(message)); }",
             ),
             cursorQueryInjection = cursorQuery.inject("cursor"),
+            hostMessageQueryInjection = hostMessageQuery.inject("message"),
         )
     }
 
@@ -182,7 +248,9 @@ class MarkdownPanel(
     }
 
     override fun dispose() {
-        listOf(editorReadyQuery, contentChangedQuery, focusQuery, blurQuery, imageQuery, scriptQuery, cursorQuery).forEach(Disposer::dispose)
+        isDisposed = true
+        pageMessageHandlers.clear()
+        listOf(editorReadyQuery, contentChangedQuery, focusQuery, blurQuery, imageQuery, scriptQuery, cursorQuery, hostMessageQuery).forEach(Disposer::dispose)
         Disposer.dispose(browser)
     }
 

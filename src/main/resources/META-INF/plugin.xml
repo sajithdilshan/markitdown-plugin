@@ -45,6 +45,13 @@
     <!-- JCEF is a separate plugin from 2026.2 (a core alias before), so it must be declared explicitly. -->
     <depends>com.intellij.modules.jcef</depends>
 
+    <!-- Lets other plugins (or Markit's own optional integrations) add behaviour to every Markit editor. -->
+    <extensionPoints>
+        <extensionPoint name="editorExtension"
+                        interface="org.sajith.markdown.plugin.extension.MarkitEditorExtension"
+                        dynamic="true"/>
+    </extensionPoints>
+
     <extensions defaultExtensionNs="com.intellij">
         <fileEditorProvider
             implementation="org.sajith.markdown.plugin.editor.MarkdownFileEditorProvider"/>

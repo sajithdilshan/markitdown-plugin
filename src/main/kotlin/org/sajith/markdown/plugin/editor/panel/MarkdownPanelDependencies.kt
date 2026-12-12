@@ -35,6 +35,7 @@ class MarkdownPanelDependencies private constructor(
         imageQueryInjection: String,
         scriptQueryInjection: String,
         cursorQueryInjection: String,
+        hostMessageQueryInjection: String,
     ): String {
         return MarkdownBridgeScriptBuilder.build(
             escapedInitialMarkdown = escapedInitialMarkdown,
@@ -45,6 +46,7 @@ class MarkdownPanelDependencies private constructor(
             imageQueryInjection = imageQueryInjection,
             scriptQueryInjection = scriptQueryInjection,
             cursorQueryInjection = cursorQueryInjection,
+            hostMessageQueryInjection = hostMessageQueryInjection,
         )
     }
 
