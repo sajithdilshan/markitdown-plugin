@@ -1,0 +1,6 @@
+<!-- Loaded only when Agent CLI is installed: adds its review comments to Markit editors. -->
+<idea-plugin>
+    <extensions defaultExtensionNs="org.sajith.markdown.plugin">
+        <editorExtension implementation="org.sajith.markdown.plugin.integration.agentcli.AgentCliReviewExtension"/>
+    </extensions>
+</idea-plugin>

@@ -44,6 +44,8 @@
     <depends>com.intellij.modules.platform</depends>
     <!-- JCEF is a separate plugin from 2026.2 (a core alias before), so it must be declared explicitly. -->
     <depends>com.intellij.modules.jcef</depends>
+    <!-- Review comments in the rendered view; loaded only when Agent CLI is installed (version checked at runtime). -->
+    <depends optional="true" config-file="markit-agentcli.xml">org.sajith.agentcli.plugin</depends>
 
     <!-- Lets other plugins (or Markit's own optional integrations) add behaviour to every Markit editor. -->
     <extensionPoints>

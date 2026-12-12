@@ -40,6 +40,10 @@ repositories {
 dependencies {
     intellijPlatform {
         intellijIdea(providers.gradleProperty("platformVersion"))
+        // Optional integration with Agent CLI review comments (only its public API is used).
+        // Built against the local Agent CLI ZIP until 1.4.0 is on the Marketplace; then switch to
+        // plugin("org.sajith.agentcli.plugin:1.4.0"). Build it with ./gradlew buildPlugin in ../agent-cli-plugin.
+        localPlugin(file("../agent-cli-plugin/build/distributions/agent-cli-plugin-1.4.0.zip"))
     }
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
