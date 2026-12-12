@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>org.sajith.markdown.plugin</id>
     <name>Markit Editor</name>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
     <vendor>Sajith Edirisinghe</vendor>
 
     <description><![CDATA[
@@ -17,6 +17,11 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>1.3.0</h3>
+    <ul>
+        <li>Review comments with Agent CLI (1.4.0+): select text in the rendered view and choose Add Agent Comment (right-click or Ctrl+Alt+Shift+M / ⌘⌥⇧M) to leave a comment for an AI agent. Comments are highlighted with a margin marker and a box below the block, also inside tables, diagrams and code blocks.</li>
+        <li>Comment popups open on the commented text, follow it while scrolling, and save when you click outside or scroll it out of view. Without Agent CLI, Markit works as before.</li>
+    </ul>
     <h3>1.2.0</h3>
     <ul>
         <li>YAML frontmatter at the top of a document is now rendered as a monospace code block with YAML highlighting, instead of as a heading.</li>
