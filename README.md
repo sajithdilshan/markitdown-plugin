@@ -23,6 +23,7 @@ Markit Editor is a Typora-style live preview Markdown editor for IntelliJ IDEA, 
 - **Find & Replace**: `Cmd/Ctrl+F` to find, `Cmd/Ctrl+H` to replace, `Enter` / `Shift+Enter` (or `Cmd/Ctrl+G`, `F3`) for next/previous.
 - **Editing Shortcuts**: `Cmd/Ctrl+B` bold, `Cmd/Ctrl+I` italic, `Cmd/Ctrl+E` inline code; `Enter` continues lists and quotes, `Tab` / `Shift+Tab` indent.
 - **Mermaid Diagrams**: ` ```mermaid ` code blocks render as diagrams (themed for light/dark); while editing the source, a live preview is shown below it. Hover a diagram and click the magnifier to view it enlarged. Mermaid is bundled separately (`markit-mermaid.js`) and only loaded when a document contains a diagram.
+- **Agent CLI Review Comments**: With the [Agent CLI](https://plugins.jetbrains.com/plugin/31117-agent-cli) plugin (1.4.0 or newer) installed, select text and choose *Add Agent Comment* (right-click or `Ctrl+Alt+Shift+M` / `⌘⌥⇧M`) to leave a review comment for an AI agent. Comments are highlighted in the rendered view, with a margin marker and a box below the commented block, also inside tables, diagrams and code blocks; click the marker to edit. Agent CLI stores the comments and sends them to an agent session. Without Agent CLI, Markit works as before.
 - **Local Images**: Relative and absolute image paths are resolved against the markdown file's directory.
 
 ## Installation

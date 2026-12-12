@@ -12,6 +12,7 @@
     - Live Preview Editing: headings, emphasis, links, lists, task lists, quotes, code blocks, images and tables render in place; click into an element to edit its markdown.
     - Reading-Optimised Typography: NV Palatium for body text and Geist Mono (by Vercel) for code.
     - Seamless Sync: Bi-directional synchronization with the standard IntelliJ editor.
+    - Agent CLI Review Comments: with the Agent CLI plugin (1.4.0+) installed, comment on text in the rendered view and send the comments to an AI agent session.
     - Theme Awareness: Automatically adapts to Light and Dark IDE themes.
     ]]></description>
 
