@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>org.sajith.markdown.plugin</id>
     <name>Markit Editor</name>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <vendor>Sajith Edirisinghe</vendor>
 
     <description><![CDATA[
@@ -16,6 +16,10 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>1.2.0</h3>
+    <ul>
+        <li>YAML frontmatter at the top of a document is now rendered as a monospace code block with YAML highlighting, instead of as a heading.</li>
+    </ul>
     <h3>1.1.0</h3>
     <ul>
         <li>Selecting text inside a code block, table or other block now keeps its markdown source visible instead of switching back to the rendered view.</li>
