@@ -96,7 +96,7 @@ Iterate `-eap.1 → -eap.2 → …`, then drop the suffix (`1.1.0`) for the stab
   so editing another property in `gradle.properties` won't trigger a release.
 
 **Job 2 — `publish`** (runs only if the version changed):
-1. Sets up JDK 17 + Gradle.
+1. Sets up JDK 25 + Gradle (the plugin is compiled to Java 17 bytecode).
 2. Writes the signing cert/key from secrets to temp files.
 3. Runs `./gradlew publishPlugin` — which builds, signs, and uploads to the channel
    derived from the version suffix.

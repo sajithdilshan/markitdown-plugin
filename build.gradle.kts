@@ -43,8 +43,17 @@ dependencies {
     }
 }
 
+// Build with JDK 25, but emit Java 17 bytecode so the plugin still loads on every supported IDE runtime.
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(25)
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
 }
 
 intellijPlatform {
